@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Molecule to EEG</title>
+<meta name="claude:search" content="An interactive simulation that links ion-channel pharmacology to a brain-wave spectrum, with a Russian and English interface. Pick a drug such as ivabradine or ethosuximide, drag a dose slider, and watch channel occupancy, the thalamic pacemaker waveform and the simulated EEG power spectrum update together, with the alpha peak sliding along the frequency axis. A compact scientific instrument panel with four plots and numeric readouts, built on a conductance-based thalamocortical model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: control rail on the left, a 2-up grid of instrument panels right. */
+  :root{color-scheme:light;--bg:#eef1f4;--surface:#fff;--surface-2:#e3e8ee;--ink:#152028;--ink-soft:#5c6e7d;--line:#c6d0da;--accent:#0f7f85;--accent-2:#b4651b;--warn:#a93545;--grid:#d4dce4;
+    --font-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f151b;--surface:#161e26;--surface-2:#1e2831;--ink:#e4ecf2;--ink-soft:#8ca0b1;--line:#2a3742;--accent:#3fc3bd;--accent-2:#e2a055;--warn:#e0707c;--grid:#232f3a}}
+  :root[data-theme="dark"]{color-scheme:dark;--bg:#0f151b;--surface:#161e26;--surface-2:#1e2831;--ink:#e4ecf2;--ink-soft:#8ca0b1;--line:#2a3742;--accent:#3fc3bd;--accent-2:#e2a055;--warn:#e0707c;--grid:#232f3a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-ui);font-size:13.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  h1,h2,h3{margin:0;text-wrap:balance;font-weight:600}
+  canvas{display:block;width:100%}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+  .masthead{padding:14px 18px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+  .masthead-inner{max-width:1500px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}
+  .masthead h1{font-size:18px;letter-spacing:-.01em}
+  .masthead p{margin:2px 0 0;color:var(--ink-soft);max-width:66ch;font-size:13px}
+  .lang{margin-left:auto;display:flex;gap:0;border:1px solid var(--line);border-radius:4px;overflow:hidden;flex-shrink:0}
+  .lang button{font-family:var(--font-num);font-size:12px;padding:5px 11px;border:0;background:var(--surface-2);color:var(--ink-soft);cursor:pointer}
+  .lang button[aria-pressed="true"]{background:var(--accent);color:#fff}
+  .lang button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+</style>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div>
+      <h1 data-i18n="title">Molecule to EEG</h1>
+      <p data-i18n="tagline">Drag the dose.</p>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-ru" aria-pressed="false">RU</button>
+      <button type="button" id="lang-en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<style>
+  .shell{max-width:1500px;margin:0 auto;padding:14px 18px 32px;display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;align-items:start}
+  @media (max-width:1000px){.shell{grid-template-columns:minmax(0,1fr)}}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:6px;min-width:0}
+  .card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line)}
+  .card-head h2{font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+  .card-head .hint{font-size:11px;color:var(--ink-soft);font-family:var(--font-num);text-align:right}
+  .card-body{padding:12px}
+</style>
+<main class="shell">
+
+<style>
+  .rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:14px}
+  @media (max-width:1000px){.rail{position:static}}
+  .drugs{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .drug{display:grid;grid-template-columns:1fr auto;gap:1px 6px;text-align:left;padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);color:inherit;font-family:inherit;font-size:12.5px;cursor:pointer}
+  .drug:hover{border-color:var(--accent)}
+  .drug:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .drug[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:var(--accent)}
+  .drug-name{font-weight:500;line-height:1.25}
+  .grade{font-size:9.5px;font-family:var(--font-num);letter-spacing:.04em;padding:0 4px;border-radius:999px;border:1px solid currentColor;align-self:start;margin-top:2px}
+  .grade.high{color:var(--accent)}
+  .grade.medium{color:var(--accent-2)}
+  .grade.low{color:var(--warn)}
+  .dose-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+  .dose-value{font-family:var(--font-num);font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
+  .dose-label{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em}
+  input[type=range]{width:100%;accent-color:var(--accent);height:24px}
+  input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .ticks{display:flex;justify-content:space-between;font-family:var(--font-num);font-size:10px;color:var(--ink-soft);margin-top:-3px}
+  .handles{margin-top:11px;display:flex;flex-direction:column;gap:6px}
+  .handle{display:grid;grid-template-columns:6.4em 1fr 4.4em;gap:7px;align-items:center;font-size:11.5px}
+  .handle-name{font-family:var(--font-num);color:var(--ink-soft)}
+  .bar{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;border:1px solid var(--line)}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .bar.shift i{background:var(--accent-2)}
+  .handle-num{font-family:var(--font-num);text-align:right;font-variant-numeric:tabular-nums}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-top:1px solid var(--line)}
+  .tile{background:var(--surface);padding:8px 12px}
+  .tile dt{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin:0 0 2px}
+  .tile dd{margin:0;font-family:var(--font-num);font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .tile dd small{font-size:11px;font-weight:400;color:var(--ink-soft);margin-left:3px}
+  .tile dd.lost{color:var(--warn);font-size:13px}
+  .tile dd.up{color:var(--accent-2)}
+  .notes{font-size:11.5px;color:var(--ink-soft);padding:10px 12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto}
+  .notes p{margin:0}
+  .notes strong{color:var(--ink);font-weight:500}
+  .notes cite{font-style:normal;opacity:.8}
+</style>
+<div class="rail">
+
+  <section class="card" aria-labelledby="h-compound">
+    <div class="card-head"><h2 id="h-compound" data-i18n="compound">Compound</h2><span class="hint" id="target-hint"></span></div>
+    <div class="card-body"><div class="drugs" id="drugs" role="group"></div></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-dose">
+    <div class="card-head"><h2 id="h-dose" data-i18n="dose">Dose</h2><span class="hint" data-i18n="doseHint">free concentration</span></div>
+    <div class="card-body">
+      <div class="dose-row">
+        <span class="dose-value" id="dose-value">0</span>
+        <span class="dose-label" id="dose-occ"></span>
+      </div>
+      <input type="range" id="dose" min="0" max="200" value="0" step="1">
+      <div class="ticks">
+        <span data-i18n="tickNone">none</span><span>1 nM</span><span>1 &micro;M</span><span>1 mM</span><span>10 mM</span>
+      </div>
+      <div class="handles">
+        <div class="handle"><span class="handle-name">g&#772;<sub>h</sub></span><span class="bar"><i id="bar-gh" style="width:100%"></i></span><span class="handle-num" id="num-gh">1.000</span></div>
+        <div class="handle"><span class="handle-name" data-i18n="vshift">V&frac12; shift</span><span class="bar shift"><i id="bar-dv" style="width:0%"></i></span><span class="handle-num" id="num-dv">+0.0</span></div>
+        <div class="handle"><span class="handle-name">g&#772;<sub>T</sub></span><span class="bar"><i id="bar-gt" style="width:100%"></i></span><span class="handle-num" id="num-gt">1.000</span></div>
+      </div>
+    </div>
+    <dl class="tiles">
+      <div class="tile"><dt data-i18n="tileFreq">Alpha peak</dt><dd id="t-freq">&mdash;</dd></div>
+      <div class="tile"><dt data-i18n="tileShift">Shift</dt><dd id="t-shift">&mdash;</dd></div>
+      <div class="tile"><dt data-i18n="tilePower">Alpha power</dt><dd id="t-power">&mdash;</dd></div>
+      <div class="tile"><dt data-i18n="tileProm">Prominence</dt><dd id="t-prom">&mdash;</dd></div>
+    </dl>
+    <div class="notes" id="notes"></div>
+  </section>
+
+</div>
+
+<style>
+  .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0}
+  @media (max-width:760px){.panels{grid-template-columns:minmax(0,1fr)}}
+  .panels .wide{grid-column:1/-1}
+  .legend{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:10.5px;font-family:var(--font-num);color:var(--ink-soft);padding:0 12px 9px}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .swatch{width:14px;height:0;border-top-width:2px;border-top-style:solid;display:inline-block}
+  .swatch.cur{border-color:var(--accent)}
+  .swatch.ctrl{border-color:var(--ink-soft);border-top-style:dashed}
+  .swatch.cav{border-color:var(--accent-2)}
+  .swatch.bg{border-color:var(--warn);border-top-style:dotted}
+  .plot-wrap{padding:3px 6px 0}
+</style>
+<div class="panels">
+
+  <section class="card" aria-labelledby="h-gate">
+    <div class="card-head"><h2 id="h-gate" data-i18n="p1">1 &middot; Channel state</h2><span class="hint" data-i18n="p1hint"></span></div>
+    <div class="plot-wrap"><canvas id="c-gate" height="230"></canvas></div>
+    <div class="legend">
+      <span><i class="swatch ctrl"></i><span data-i18n="lgHcnCtrl">HCN, control</span></span>
+      <span><i class="swatch cur"></i><span data-i18n="lgHcnDrug">HCN, with drug</span></span>
+      <span><i class="swatch cav"></i><span data-i18n="lgCav">Ca_v3 window &times;200</span></span>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-thal">
+    <div class="card-head"><h2 id="h-thal" data-i18n="p2">2 &middot; Thalamic pacemaker</h2><span class="hint" id="thal-hint"></span></div>
+    <div class="plot-wrap"><canvas id="c-thal" height="230"></canvas></div>
+    <div class="legend">
+      <span><i class="swatch ctrl"></i><span data-i18n="lgRhyCtrl">rhythm, control</span></span>
+      <span><i class="swatch cur"></i><span data-i18n="lgRhyDrug">rhythm, with drug</span></span>
+      <span style="opacity:.6"><i class="swatch cur" style="opacity:.4"></i><span data-i18n="lgFull">full drive</span></span>
+    </div>
+  </section>
+
+  <section class="card wide" aria-labelledby="h-spec">
+    <div class="card-head"><h2 id="h-spec" data-i18n="p3">3 &middot; Cortical EEG spectrum</h2><span class="hint" data-i18n="p3hint"></span></div>
+    <div class="plot-wrap"><canvas id="c-spec" height="300"></canvas></div>
+    <div class="legend">
+      <span><i class="swatch ctrl"></i><span data-i18n="lgCtrl">control</span></span>
+      <span><i class="swatch cur"></i><span data-i18n="lgDrug">with drug</span></span>
+      <span><i class="swatch bg"></i><span data-i18n="lgAper">aperiodic 1/f fit</span></span>
+    </div>
+  </section>
+
+  <section class="card wide" aria-labelledby="h-dr">
+    <div class="card-head"><h2 id="h-dr" data-i18n="p4">4 &middot; Dose&ndash;response</h2><span class="hint" data-i18n="p4hint"></span></div>
+    <div class="plot-wrap"><canvas id="c-dr" height="250"></canvas></div>
+    <div class="legend">
+      <span><i class="swatch cur"></i><span data-i18n="lgDrFreq">peak frequency (left)</span></span>
+      <span><i class="swatch cav"></i><span data-i18n="lgDrPow">power, % of control (right)</span></span>
+    </div>
+  </section>
+
+</div>
+</main>
+
+<style>
+  .colophon{max-width:1500px;margin:0 auto;padding:0 18px 36px;color:var(--ink-soft);font-size:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+  .colophon h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink);margin-bottom:5px}
+  .colophon p{margin:0 0 6px}
+  .colophon ul{margin:0;padding-left:15px}
+  .colophon li{margin-bottom:3px}
+</style>
+<footer class="colophon">
+  <div><h3 data-i18n="f1h">What is simulated</h3><p data-i18n="f1a"></p><p data-i18n="f1b"></p></div>
+  <div><h3 data-i18n="f2h">What this is not</h3><p data-i18n="f2a"></p></div>
+  <div>
+    <h3 data-i18n="f3h">Sources</h3>
+    <ul>
+      <li>Bucchi et al. (2006) <em>J Physiol</em> 572:335</li>
+      <li>Gomora et al. (2001) <em>Mol Pharmacol</em> 60:1121</li>
+      <li>Chen, Wang &amp; Siegelbaum (2001) <em>J Gen Physiol</em> 117:491</li>
+      <li>Poolos, Migliore &amp; Johnston (2002) <em>Nat Neurosci</em> 5:767</li>
+      <li>Huguenard &amp; McCormick (1992) <em>J Neurophysiol</em> 68:1373</li>
+      <li>Destexhe et al. (1996) <em>J Neurophysiol</em> 76:2049</li>
+    </ul>
+  </div>
+</footer>
+
+<script id="lut-data" type="application/json">null</script>
+<script id="drug-data" type="application/json">null</script>
+
+<script type="module">
+import * as core from "./mol2eeg-core.js";
+
+/* ------------------------------------------------------------ strings --- */
+const I18N = {
+  en: {
+    title: "Molecule to EEG",
+    tagline: "Drag the dose. The alpha peak moves because the drug changes a gate on an ion channel that paces the thalamus.",
+    compound: "Compound", dose: "Dose", doseHint: "free concentration at the channel",
+    tickNone: "none", vshift: "V\u00bd shift",
+    tileFreq: "Alpha peak", tileShift: "Shift from control",
+    tilePower: "Alpha power", tileProm: "Peak prominence",
+    p1: "1 \u00b7 Channel state", p1hint: "steady-state gating vs potential",
+    p2: "2 \u00b7 Thalamic pacemaker", p3: "3 \u00b7 Cortical EEG spectrum",
+    p3hint: "Welch PSD, 2 s segments, 12 s epoch",
+    p4: "4 \u00b7 Dose\u2013response", p4hint: "frequency and power across the ladder",
+    lgHcnCtrl: "HCN activation, control", lgHcnDrug: "HCN activation, with drug",
+    lgCav: "Ca\u1d65\u2083 window availability \u00d7200",
+    lgRhyCtrl: "rhythmic component, control", lgRhyDrug: "rhythmic component, with drug",
+    lgFull: "full drive, broadband included",
+    lgCtrl: "control", lgDrug: "with drug", lgAper: "aperiodic 1/f fit",
+    lgDrFreq: "peak frequency (left axis)", lgDrPow: "band power, % of control (right axis)",
+    axV: "membrane potential (mV)", axOpen: "open fraction",
+    axTime: "time (s)", axDrive: "drive (a.u.)",
+    axFreq: "frequency (Hz)", axPower: "power (dB, a.u.)",
+    axConc: "concentration", axAlpha: "alpha peak (Hz)", axPct: "power (% control)",
+    noPeak: "no alpha peak above the 1/f background",
+    rhythmLost: "rhythm lost", belowFloor: "below 1/f",
+    pctControl: "% control", silent: "pacemaker silent",
+    shown: "600 ms shown", computing: "computing dose\u2013response\u2026",
+    pickCompound: "select a compound", occupancy: "occupancy", noDrug: "no drug",
+    control: "Control", controlClass: "no drug",
+    controlNote: "The drug-free condition. Recomputed once and shown as the dashed reference in every panel.",
+    high: "high", medium: "medium", low: "low",
+    f1h: "What is being simulated",
+    f1a: "A thalamocortical relay cell and a reticular-nucleus cell, reciprocally connected, form a relaxation oscillator. Recovery of Ca\u1d65\u20833.1 from inactivation (80\u2013100 ms) sets its period; the HCN current sets how fast each cycle restarts. Its output drives a Jansen\u2013Rit cortical column, whose pyramidal post-synaptic potential is read out as EEG.",
+    f1b: "Block Ca\u1d65\u2083 and the rebound burst goes, so the rhythm weakens and then disappears. Block HCN, or shift its activation curve, and the peak frequency moves by one to two hertz.",
+    f2h: "What this is not",
+    f2a: "Concentrations are free concentrations at the channel, not plasma levels. State-dependent block is not modelled, so ethosuximide and ivabradine are both under-estimated during hyperpolarised epochs. Lamotrigine's main action is sodium-channel block, which is absent here. The potency grades are there for a reason.",
+    f3h: "Sources for the pharmacology",
+  },
+  ru: {
+    title: "\u041c\u043e\u043b\u0435\u043a\u0443\u043b\u0430 \u2192 \u042d\u042d\u0413",
+    tagline: "\u0414\u0432\u0438\u0433\u0430\u0439\u0442\u0435 \u0434\u043e\u0437\u0443. \u0410\u043b\u044c\u0444\u0430-\u043f\u0438\u043a \u0435\u0434\u0435\u0442 \u043f\u043e\u0442\u043e\u043c\u0443, \u0447\u0442\u043e \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442 \u043c\u0435\u043d\u044f\u0435\u0442 \u0432\u043e\u0440\u043e\u0442\u0430 \u0438\u043e\u043d\u043d\u043e\u0433\u043e \u043a\u0430\u043d\u0430\u043b\u0430, \u0437\u0430\u0434\u0430\u044e\u0449\u0435\u0433\u043e \u0440\u0438\u0442\u043c \u0442\u0430\u043b\u0430\u043c\u0443\u0441\u0430.",
+    compound: "\u041f\u0440\u0435\u043f\u0430\u0440\u0430\u0442", dose: "\u0414\u043e\u0437\u0430",
+    doseHint: "\u0441\u0432\u043e\u0431\u043e\u0434\u043d\u0430\u044f \u043a\u043e\u043d\u0446\u0435\u043d\u0442\u0440\u0430\u0446\u0438\u044f \u0443 \u043a\u0430\u043d\u0430\u043b\u0430",
+    tickNone: "\u043d\u0435\u0442", vshift: "\u0441\u0434\u0432\u0438\u0433 V\u00bd",
+    tileFreq: "\u0410\u043b\u044c\u0444\u0430-\u043f\u0438\u043a", tileShift: "\u0421\u0434\u0432\u0438\u0433 \u043e\u0442 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f",
+    tilePower: "\u041c\u043e\u0449\u043d\u043e\u0441\u0442\u044c \u0430\u043b\u044c\u0444\u0430", tileProm: "\u0412\u044b\u0440\u0430\u0436\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u043f\u0438\u043a\u0430",
+    p1: "1 \u00b7 \u0421\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 \u043a\u0430\u043d\u0430\u043b\u0430",
+    p1hint: "\u0441\u0442\u0430\u0446\u0438\u043e\u043d\u0430\u0440\u043d\u044b\u0435 \u0432\u043e\u0440\u043e\u0442\u0430 \u043e\u0442 \u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b\u0430",
+    p2: "2 \u00b7 \u0422\u0430\u043b\u0430\u043c\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u043f\u0435\u0439\u0441\u043c\u0435\u043a\u0435\u0440",
+    p3: "3 \u00b7 \u0421\u043f\u0435\u043a\u0442\u0440 \u042d\u042d\u0413 \u043a\u043e\u0440\u044b",
+    p3hint: "Welch PSD, \u043e\u043a\u043d\u043e 2 \u0441, \u044d\u043f\u043e\u0445\u0430 12 \u0441",
+    p4: "4 \u00b7 \u0414\u043e\u0437\u0430\u2013\u043e\u0442\u0432\u0435\u0442",
+    p4hint: "\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u0438 \u043c\u043e\u0449\u043d\u043e\u0441\u0442\u044c \u043f\u043e \u043b\u0435\u0441\u0442\u043d\u0438\u0446\u0435 \u0434\u043e\u0437",
+    lgHcnCtrl: "\u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u044f HCN, \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c",
+    lgHcnDrug: "\u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u044f HCN, \u0441 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u043c",
+    lgCav: "\u043e\u043a\u043e\u043d\u043d\u044b\u0439 \u0442\u043e\u043a Ca\u1d65\u2083 \u00d7200",
+    lgRhyCtrl: "\u0440\u0438\u0442\u043c\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0447\u0430\u0441\u0442\u044c, \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c",
+    lgRhyDrug: "\u0440\u0438\u0442\u043c\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0447\u0430\u0441\u0442\u044c, \u0441 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u043c",
+    lgFull: "\u043f\u043e\u043b\u043d\u044b\u0439 \u0434\u0440\u0430\u0439\u0432, \u0441 \u0448\u0443\u043c\u043e\u043c",
+    lgCtrl: "\u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c", lgDrug: "\u0441 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u043c",
+    lgAper: "\u0430\u043f\u0435\u0440\u0438\u043e\u0434\u0438\u0447\u0435\u0441\u043a\u0438\u0439 1/f \u0444\u0438\u0442",
+    lgDrFreq: "\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043f\u0438\u043a\u0430 (\u043b\u0435\u0432\u0430\u044f \u043e\u0441\u044c)",
+    lgDrPow: "\u043c\u043e\u0449\u043d\u043e\u0441\u0442\u044c, % \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f (\u043f\u0440\u0430\u0432\u0430\u044f \u043e\u0441\u044c)",
+    axV: "\u043c\u0435\u043c\u0431\u0440\u0430\u043d\u043d\u044b\u0439 \u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b (\u043c\u0412)",
+    axOpen: "\u0434\u043e\u043b\u044f \u043e\u0442\u043a\u0440.",
+    axTime: "\u0432\u0440\u0435\u043c\u044f (\u0441)", axDrive: "\u0434\u0440\u0430\u0439\u0432",
+    axFreq: "\u0447\u0430\u0441\u0442\u043e\u0442\u0430 (\u0413\u0446)", axPower: "\u043c\u043e\u0449\u043d\u043e\u0441\u0442\u044c (\u0434\u0411)",
+    axConc: "\u043a\u043e\u043d\u0446\u0435\u043d\u0442\u0440\u0430\u0446\u0438\u044f", axAlpha: "\u0430\u043b\u044c\u0444\u0430-\u043f\u0438\u043a (\u0413\u0446)",
+    axPct: "\u043c\u043e\u0449\u043d\u043e\u0441\u0442\u044c (% \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f)",
+    noPeak: "\u0430\u043b\u044c\u0444\u0430-\u043f\u0438\u043a\u0430 \u043d\u0430\u0434 1/f \u0444\u043e\u043d\u043e\u043c \u043d\u0435\u0442",
+    rhythmLost: "\u0440\u0438\u0442\u043c \u0438\u0441\u0447\u0435\u0437", belowFloor: "\u043d\u0438\u0436\u0435 1/f",
+    pctControl: "% \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f",
+    silent: "\u043f\u0435\u0439\u0441\u043c\u0435\u043a\u0435\u0440 \u043c\u043e\u043b\u0447\u0438\u0442",
+    shown: "\u043f\u043e\u043a\u0430\u0437\u0430\u043d\u043e 600 \u043c\u0441",
+    computing: "\u0441\u0447\u0438\u0442\u0430\u044e \u043a\u0440\u0438\u0432\u0443\u044e\u2026",
+    pickCompound: "\u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442",
+    occupancy: "\u0437\u0430\u043d\u044f\u0442\u043e\u0441\u0442\u044c", noDrug: "\u0431\u0435\u0437 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u0430",
+    control: "\u041a\u043e\u043d\u0442\u0440\u043e\u043b\u044c", controlClass: "\u0431\u0435\u0437 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u0430",
+    controlNote: "\u0423\u0441\u043b\u043e\u0432\u0438\u0435 \u0431\u0435\u0437 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u0430. \u0421\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043e\u0434\u0438\u043d \u0440\u0430\u0437 \u0438 \u043f\u043e\u043a\u0430\u0437\u0430\u043d \u043f\u0443\u043d\u043a\u0442\u0438\u0440\u043e\u043c \u043d\u0430 \u0432\u0441\u0435\u0445 \u043f\u0430\u043d\u0435\u043b\u044f\u0445.",
+    high: "\u0432\u044b\u0441\u043e\u043a\u0430\u044f", medium: "\u0441\u0440\u0435\u0434\u043d\u044f\u044f", low: "\u043d\u0438\u0437\u043a\u0430\u044f",
+    f1h: "\u0427\u0442\u043e \u0441\u0438\u043c\u0443\u043b\u0438\u0440\u0443\u0435\u0442\u0441\u044f",
+    f1a: "\u0422\u0430\u043b\u0430\u043c\u043e\u043a\u043e\u0440\u0442\u0438\u043a\u0430\u043b\u044c\u043d\u044b\u0439 \u0440\u0435\u043b\u0435\u0439\u043d\u044b\u0439 \u043d\u0435\u0439\u0440\u043e\u043d \u0438 \u043d\u0435\u0439\u0440\u043e\u043d \u0440\u0435\u0442\u0438\u043a\u0443\u043b\u044f\u0440\u043d\u043e\u0433\u043e \u044f\u0434\u0440\u0430, \u0441\u0432\u044f\u0437\u0430\u043d\u043d\u044b\u0435 \u0440\u0435\u0446\u0438\u043f\u0440\u043e\u043a\u043d\u043e, \u043e\u0431\u0440\u0430\u0437\u0443\u044e\u0442 \u0440\u0435\u043b\u0430\u043a\u0441\u0430\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u043e\u0441\u0446\u0438\u043b\u043b\u044f\u0442\u043e\u0440. \u0412\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 Ca\u1d65\u20833.1 \u0438\u0437 \u0438\u043d\u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u0438 (80\u2013100 \u043c\u0441) \u0437\u0430\u0434\u0430\u0451\u0442 \u043f\u0435\u0440\u0438\u043e\u0434, \u0442\u043e\u043a HCN \u2014 \u0441\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u0446\u0438\u043a\u043b\u0430. \u0412\u044b\u0445\u043e\u0434 \u043f\u043e\u0434\u0430\u0451\u0442\u0441\u044f \u043d\u0430 \u043a\u043e\u0440\u0442\u0438\u043a\u0430\u043b\u044c\u043d\u0443\u044e \u043a\u043e\u043b\u043e\u043d\u043a\u0443 \u042f\u043d\u0441\u0435\u043d\u0430\u2013\u0420\u0438\u0442\u0430, \u0438 \u0441\u0443\u043c\u043c\u0430\u0440\u043d\u044b\u0439 \u043f\u043e\u0441\u0442\u0441\u0438\u043d\u0430\u043f\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b \u043f\u0438\u0440\u0430\u043c\u0438\u0434\u043d\u044b\u0445 \u043a\u043b\u0435\u0442\u043e\u043a \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043a\u0430\u043a \u042d\u042d\u0413.",
+    f1b: "\u0417\u0430\u0431\u043b\u043e\u043a\u0438\u0440\u0443\u0439\u0442\u0435 Ca\u1d65\u2083 \u2014 \u0438\u0441\u0447\u0435\u0437\u043d\u0435\u0442 \u0440\u0438\u043a\u043e\u0448\u0435\u0442\u043d\u0430\u044f \u043f\u0430\u0447\u043a\u0430, \u0440\u0438\u0442\u043c \u043e\u0441\u043b\u0430\u0431\u0435\u0435\u0442 \u0438 \u043f\u0440\u043e\u043f\u0430\u0434\u0451\u0442. \u0417\u0430\u0431\u043b\u043e\u043a\u0438\u0440\u0443\u0439\u0442\u0435 HCN \u0438\u043b\u0438 \u0441\u0434\u0432\u0438\u043d\u044c\u0442\u0435 \u0435\u0433\u043e \u043a\u0440\u0438\u0432\u0443\u044e \u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u0438 \u2014 \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043f\u0438\u043a\u0430 \u0441\u0434\u0432\u0438\u043d\u0435\u0442\u0441\u044f \u043d\u0430 \u043e\u0434\u0438\u043d-\u0434\u0432\u0430 \u0433\u0435\u0440\u0446\u0430.",
+    f2h: "\u0427\u0435\u0433\u043e \u0437\u0434\u0435\u0441\u044c \u043d\u0435\u0442",
+    f2a: "\u041a\u043e\u043d\u0446\u0435\u043d\u0442\u0440\u0430\u0446\u0438\u0438 \u2014 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u044b\u0435 \u0443 \u043a\u0430\u043d\u0430\u043b\u0430, \u0430 \u043d\u0435 \u0432 \u043f\u043b\u0430\u0437\u043c\u0435. \u0417\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u044c \u0431\u043b\u043e\u043a\u0430 \u043e\u0442 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u044f \u043a\u0430\u043d\u0430\u043b\u0430 \u043d\u0435 \u043c\u043e\u0434\u0435\u043b\u0438\u0440\u0443\u0435\u0442\u0441\u044f, \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u044d\u0444\u0444\u0435\u043a\u0442\u044b \u044d\u0442\u043e\u0441\u0443\u043a\u0441\u0438\u043c\u0438\u0434\u0430 \u0438 \u0438\u0432\u0430\u0431\u0440\u0430\u0434\u0438\u043d\u0430 \u0437\u0430\u043d\u0438\u0436\u0435\u043d\u044b. \u0413\u043b\u0430\u0432\u043d\u043e\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043b\u0430\u043c\u043e\u0442\u0440\u0438\u0434\u0436\u0438\u043d\u0430 \u2014 \u0431\u043b\u043e\u043a \u043d\u0430\u0442\u0440\u0438\u0435\u0432\u044b\u0445 \u043a\u0430\u043d\u0430\u043b\u043e\u0432 \u2014 \u0437\u0434\u0435\u0441\u044c \u043e\u0442\u0441\u0443\u0442\u0441\u0442\u0432\u0443\u0435\u0442. \u041e\u0446\u0435\u043d\u043a\u0438 \u0434\u043e\u0432\u0435\u0440\u0438\u044f \u043a \u043f\u043e\u0442\u0435\u043d\u0446\u0438\u044f\u043c \u0441\u0442\u043e\u044f\u0442 \u043d\u0435 \u0437\u0440\u044f.",
+    f3h: "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438 \u0444\u0430\u0440\u043c\u0430\u043a\u043e\u043b\u043e\u0433\u0438\u0438",
+  },
+};
+
+/* Russian names and notes for the registry. References stay in their original
+   language: a citation is not something you translate. */
+const DRUG_RU = {
+  ivabradine: { name: "\u0418\u0432\u0430\u0431\u0440\u0430\u0434\u0438\u043d", cls: "\u043f\u043e\u0440\u043e\u0432\u044b\u0439 \u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 HCN",
+    notes: "\u0411\u043b\u043e\u043a\u0438\u0440\u0443\u0435\u0442 \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u043a\u0430\u043d\u0430\u043b \u0438\u0437\u043d\u0443\u0442\u0440\u0438 \u043a\u043b\u0435\u0442\u043a\u0438, \u0437\u0430\u0432\u0438\u0441\u0438\u0442 \u043e\u0442 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438 \u043a\u0430\u043d\u0430\u043b\u0430. \u0415\u0434\u0438\u043d\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 HCN-\u0441\u0435\u043b\u0435\u043a\u0442\u0438\u0432\u043d\u044b\u0439 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442 \u0432 \u043a\u043b\u0438\u043d\u0438\u043a\u0435. \u041f\u043b\u043e\u0445\u043e \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442 \u0433\u0435\u043c\u0430\u0442\u043e\u044d\u043d\u0446\u0435\u0444\u0430\u043b\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0431\u0430\u0440\u044c\u0435\u0440, \u0442\u0430\u043a \u0447\u0442\u043e \u043a\u043e\u043d\u0446\u0435\u043d\u0442\u0440\u0430\u0446\u0438\u044f \u0432 \u041c\u041d\u0421 \u043d\u0430\u043c\u043d\u043e\u0433\u043e \u043d\u0438\u0436\u0435 \u043f\u043b\u0430\u0437\u043c\u0435\u043d\u043d\u043e\u0439." },
+  zd7288: { name: "ZD7288", cls: "\u043f\u043e\u0440\u043e\u0432\u044b\u0439 \u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 HCN",
+    notes: "\u0421\u0442\u0430\u043d\u0434\u0430\u0440\u0442\u043d\u044b\u0439 \u044d\u043a\u0441\u043f\u0435\u0440\u0438\u043c\u0435\u043d\u0442\u0430\u043b\u044c\u043d\u044b\u0439 \u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 I_h. \u041f\u0440\u0430\u043a\u0442\u0438\u0447\u0435\u0441\u043a\u0438 \u043d\u0435\u043e\u0431\u0440\u0430\u0442\u0438\u043c \u0432 \u043c\u0430\u0441\u0448\u0442\u0430\u0431\u0435 \u0441\u0440\u0435\u0437\u043e\u0432\u043e\u0433\u043e \u044d\u043a\u0441\u043f\u0435\u0440\u0438\u043c\u0435\u043d\u0442\u0430, \u0447\u0435\u0433\u043e \u0440\u0430\u0432\u043d\u043e\u0432\u0435\u0441\u043d\u0430\u044f \u043c\u043e\u0434\u0435\u043b\u044c \u0437\u0430\u043d\u044f\u0442\u043e\u0441\u0442\u0438 \u043d\u0435 \u0443\u0447\u0438\u0442\u044b\u0432\u0430\u0435\u0442." },
+  camp: { name: "\u0446\u0410\u041c\u0424 (\u0432\u043d\u0443\u0442\u0440\u0438\u043a\u043b\u0435\u0442\u043e\u0447\u043d\u044b\u0439)", cls: "\u0430\u0433\u043e\u043d\u0438\u0441\u0442 CNBD",
+    notes: "\u042d\u043d\u0434\u043e\u0433\u0435\u043d\u043d\u044b\u0439 \u043b\u0438\u0433\u0430\u043d\u0434 \u0446\u0438\u043a\u043b\u043e\u043d\u0443\u043a\u043b\u0435\u043e\u0442\u0438\u0434-\u0441\u0432\u044f\u0437\u044b\u0432\u0430\u044e\u0449\u0435\u0433\u043e \u0434\u043e\u043c\u0435\u043d\u0430. \u0421\u043d\u0438\u043c\u0430\u0435\u0442 C-\u043a\u043e\u043d\u0446\u0435\u0432\u043e\u0435 \u0430\u0443\u0442\u043e\u0438\u043d\u0433\u0438\u0431\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435, \u0441\u0434\u0432\u0438\u0433\u0430\u044f \u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u044e \u043a \u0431\u043e\u043b\u0435\u0435 \u0434\u0435\u043f\u043e\u043b\u044f\u0440\u0438\u0437\u043e\u0432\u0430\u043d\u043d\u044b\u043c \u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b\u0430\u043c. HCN1 \u0438 HCN3 \u043f\u043e\u0447\u0442\u0438 \u043d\u0435\u0447\u0443\u0432\u0441\u0442\u0432\u0438\u0442\u0435\u043b\u044c\u043d\u044b. \u0414\u043e\u0437\u0430 \u0437\u0434\u0435\u0441\u044c \u2014 \u0432\u043d\u0443\u0442\u0440\u0438\u043a\u043b\u0435\u0442\u043e\u0447\u043d\u0430\u044f \u043a\u043e\u043d\u0446\u0435\u043d\u0442\u0440\u0430\u0446\u0438\u044f, \u0442\u043e \u0435\u0441\u0442\u044c \u043c\u043e\u0434\u0435\u043b\u044c \u043d\u0435\u0439\u0440\u043e\u043c\u043e\u0434\u0443\u043b\u044f\u0442\u043e\u0440\u043d\u043e\u0433\u043e \u0442\u043e\u043d\u0443\u0441\u0430, \u0430 \u043d\u0435 \u043f\u0440\u0438\u0451\u043c \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u0430." },
+  lamotrigine: { name: "\u041b\u0430\u043c\u043e\u0442\u0440\u0438\u0434\u0436\u0438\u043d", cls: "\u0430\u043a\u0442\u0438\u0432\u0430\u0442\u043e\u0440 I_h / \u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 Na-\u043a\u0430\u043d\u0430\u043b\u043e\u0432",
+    notes: "\u0413\u043b\u0430\u0432\u043d\u043e\u0435 \u043a\u043b\u0438\u043d\u0438\u0447\u0435\u0441\u043a\u043e\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u2014 \u0431\u043b\u043e\u043a \u043d\u0430\u0442\u0440\u0438\u0435\u0432\u044b\u0445 \u043a\u0430\u043d\u0430\u043b\u043e\u0432, \u043a\u043e\u0442\u043e\u0440\u043e\u0433\u043e \u0432 \u044d\u0442\u043e\u0439 \u043c\u043e\u0434\u0435\u043b\u0438 \u043d\u0435\u0442. \u0412\u043a\u043b\u044e\u0447\u0451\u043d \u0440\u0430\u0434\u0438 \u0434\u0435\u043d\u0434\u0440\u0438\u0442\u043d\u043e\u0439 \u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u0438 I_h \u2014 \u044d\u0444\u0444\u0435\u043a\u0442\u0430 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u043f\u043e\u043b\u043e\u0436\u043d\u043e\u0433\u043e \u0437\u043d\u0430\u043a\u0430 \u043f\u043e \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u044e \u0441 \u0438\u0432\u0430\u0431\u0440\u0430\u0434\u0438\u043d\u043e\u043c. \u0418\u0437\u043c\u0435\u0440\u0435\u043d\u043e \u0432 \u0433\u0438\u043f\u043f\u043e\u043a\u0430\u043c\u043f\u0435, \u043d\u0435 \u0432 \u0442\u0430\u043b\u0430\u043c\u0443\u0441\u0435." },
+  ethosuximide: { name: "\u042d\u0442\u043e\u0441\u0443\u043a\u0441\u0438\u043c\u0438\u0434", cls: "\u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 T-\u0442\u0438\u043f\u0430, \u0447\u0430\u0441\u0442\u0438\u0447\u043d\u044b\u0439",
+    notes: "\u041f\u0440\u0435\u043f\u0430\u0440\u0430\u0442 \u043f\u0435\u0440\u0432\u043e\u0439 \u043b\u0438\u043d\u0438\u0438 \u043f\u0440\u0438 \u0430\u0431\u0441\u0430\u043d\u0441\u0430\u0445. \u0415\u0433\u043e \u043c\u0435\u0445\u0430\u043d\u0438\u0437\u043c \u0441\u043f\u043e\u0440\u0435\u043d: \u043a\u0440\u043e\u043c\u0435 \u0431\u043b\u043e\u043a\u0430 T-\u0442\u043e\u043a\u0430 \u043e\u043d \u0441\u043d\u0438\u0436\u0430\u0435\u0442 \u043f\u0435\u0440\u0441\u0438\u0441\u0442\u0438\u0440\u0443\u044e\u0449\u0438\u0439 \u043d\u0430\u0442\u0440\u0438\u0435\u0432\u044b\u0439 \u0442\u043e\u043a \u0438 Ca-\u0430\u043a\u0442\u0438\u0432\u0438\u0440\u0443\u0435\u043c\u044b\u0439 \u043a\u0430\u043b\u0438\u0435\u0432\u044b\u0439. \u0411\u043b\u043e\u043a \u0441\u0438\u043b\u044c\u043d\u0435\u0435 \u043d\u0430 \u0438\u043d\u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0445 \u043a\u0430\u043d\u0430\u043b\u0430\u0445." },
+  z944: { name: "Z944", cls: "\u0441\u0435\u043b\u0435\u043a\u0442\u0438\u0432\u043d\u044b\u0439 \u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 T-\u0442\u0438\u043f\u0430",
+    notes: "\u041f\u0430\u043d-Ca_v3 \u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440; \u0438\u043c\u0435\u043d\u043d\u043e \u044d\u0442\u043e\u0442 \u043b\u0438\u0433\u0430\u043d\u0434 \u0440\u0430\u0437\u0440\u0435\u0448\u0451\u043d \u0432 \u043a\u0440\u0438\u043e-\u042d\u041c \u0441\u0442\u0440\u0443\u043a\u0442\u0443\u0440\u0435 Ca_v3.1 (6KZP). \u0422\u043e\u0447\u043d\u043e\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435 IC50 \u0437\u0434\u0435\u0441\u044c \u2014 \u043e\u0446\u0435\u043d\u043a\u0430 \u043f\u043e \u043f\u043e\u0440\u044f\u0434\u043a\u0443 \u0432\u0435\u043b\u0438\u0447\u0438\u043d\u044b." },
+  mibefradil: { name: "\u041c\u0438\u0431\u0435\u0444\u0440\u0430\u0434\u0438\u043b", cls: "\u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 T-\u0442\u0438\u043f\u0430, \u043d\u0435\u0441\u0435\u043b\u0435\u043a\u0442\u0438\u0432\u043d\u044b\u0439",
+    notes: "\u041e\u0442\u043e\u0437\u0432\u0430\u043d \u0441 \u0440\u044b\u043d\u043a\u0430 \u0438\u0437-\u0437\u0430 \u043b\u0435\u043a\u0430\u0440\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0445 \u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439. \u0412 \u0431\u043e\u043b\u044c\u0448\u0438\u0445 \u043a\u043e\u043d\u0446\u0435\u043d\u0442\u0440\u0430\u0446\u0438\u044f\u0445 \u0431\u043b\u043e\u043a\u0438\u0440\u0443\u0435\u0442 \u0438 L-\u0442\u0438\u043f, \u0447\u0435\u0433\u043e \u043c\u043e\u0434\u0435\u043b\u044c \u043d\u0435 \u0443\u0447\u0438\u0442\u044b\u0432\u0430\u0435\u0442." },
+  nickel: { name: "Ni(2+)", cls: "\u0434\u0432\u0443\u0445\u0432\u0430\u043b\u0435\u043d\u0442\u043d\u044b\u0439 \u0431\u043b\u043e\u043a\u0430\u0442\u043e\u0440 T-\u0442\u0438\u043f\u0430",
+    notes: "\u0421\u0438\u043b\u044c\u043d\u043e \u0441\u0435\u043b\u0435\u043a\u0442\u0438\u0432\u0435\u043d \u043a Ca_v3.2; \u043f\u043e Ca_v3.1 \u043f\u0440\u0438\u043c\u0435\u0440\u043d\u043e \u0432 50 \u0440\u0430\u0437 \u0441\u043b\u0430\u0431\u0435\u0435. \u041d\u0435 \u0434\u043e\u043a\u0438\u0440\u0443\u0435\u0442\u0441\u044f \u2014 \u044d\u0442\u043e \u0438\u043e\u043d, \u0432\u043a\u043b\u044e\u0447\u0451\u043d \u043a\u0430\u043a \u044d\u043b\u0435\u043a\u0442\u0440\u043e\u0444\u0438\u0437\u0438\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c." },
+};
+
+const ACTION_RU = {
+  hcn_block: "\u0431\u043b\u043e\u043a HCN",
+  hcn_vhalf_shift: "\u0441\u0434\u0432\u0438\u0433 V\u00bd HCN",
+  hcn_tau_scale: "\u043a\u0438\u043d\u0435\u0442\u0438\u043a\u0430 HCN",
+  cav3_block: "\u0431\u043b\u043e\u043a Ca_v3",
+  cav3_vhalf_h_shift: "\u0441\u0434\u0432\u0438\u0433 \u0438\u043d\u0430\u043a\u0442\u0438\u0432\u0430\u0446\u0438\u0438 Ca_v3",
+};
+
+let LANG = "ru";
+const t = (k) => (I18N[LANG] && I18N[LANG][k]) ?? I18N.en[k] ?? k;
+
+/* ---------------------------------------------------------------- data --- */
+const readInline = (id) => {
+  const node = document.getElementById(id);
+  if (!node) return null;
+  try { return JSON.parse(node.textContent); } catch { return null; }
+};
+async function loadData() {
+  const lutDoc = readInline("lut-data") ?? await (await fetch("./thalamic_lut.json")).json();
+  const drugDoc = readInline("drug-data") ?? await (await fetch("./drugs.json")).json();
+  return { lut: core.makeLut(lutDoc), drugs: drugDoc.drugs };
+}
+
+/* --------------------------------------------------------------- state --- */
+const DOSE_STEPS = 200;
+const DOSE_MIN = 1e-10, DOSE_MAX = 1e-2;
+const sliderToM = (i) => (i <= 0 ? 0
+  : DOSE_MIN * Math.pow(DOSE_MAX / DOSE_MIN, (i - 1) / (DOSE_STEPS - 1)));
+
+/* Shorter epoch and smaller Welch window than the Python default: 0.49 Hz
+   bins instead of 0.24, which the parabolic peak refinement absorbs, for
+   roughly a third of the work per slider move. */
+const PIPE = { durationS: 12, discardS: 1.5, seed: 0, nperseg: 2048 };
+
+const state = { lut: null, drugs: null, key: null, dose: 0, control: null, curve: null, curveJob: null };
+
+const trimNum = (x) => {
+  const s = x < 100 ? x.toPrecision(3) : x.toFixed(0);
+  return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
+};
+const UNITS = { en: ["mM", "\u00b5M", "nM", "pM"], ru: ["\u043c\u041c", "\u043c\u043a\u041c", "\u043d\u041c", "\u043f\u041c"] };
+const fmtConc = (c) => {
+  if (c === 0) return t("tickNone");
+  const u = UNITS[LANG] ?? UNITS.en;
+  const f = [1e-3, 1e-6, 1e-9, 1e-12];
+  for (let i = 0; i < 4; i += 1) if (c >= f[i] * 0.999) return `${trimNum(c / f[i])} ${u[i]}`;
+  return `${c.toExponential(1)} M`;
+};
+const drugName = (key, d) => (LANG === "ru" && DRUG_RU[key] ? DRUG_RU[key].name : d.display_name);
+const drugClass = (key, d) => (LANG === "ru" && DRUG_RU[key] ? DRUG_RU[key].cls : d.class || "");
+const drugNotes = (key, d) => (LANG === "ru" && DRUG_RU[key] ? DRUG_RU[key].notes : d.notes || "");
+const actionName = (a) => (LANG === "ru" ? ACTION_RU[a] ?? a : a.replace(/_/g, " "));
+
+/* ----------------------------------------------------------- rendering --- */
+const css = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+
+function fitCanvas(canvas) {
+  /* 1.5 rather than the full device ratio: on a Retina screen the difference
+     is barely visible and it cuts the pixels pushed per redraw by half. */
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  const w = canvas.clientWidth || 600;
+  const h = Number(canvas.getAttribute("height"));
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  canvas.style.height = `${h}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+function axes(ctx, box, { xTicks, yTicks, xLabel, yLabel, yRight, yRightTicks }) {
+  const { x0, y0, x1, y1 } = box;
+  ctx.save();
+  ctx.font = `10px ${css("--font-num") || "monospace"}`;
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1;
+  ctx.fillStyle = css("--ink-soft");
+
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const tk of xTicks) {
+    const px = Math.round(tk.p) + 0.5;
+    ctx.beginPath(); ctx.moveTo(px, y0); ctx.lineTo(px, y1); ctx.stroke();
+    if (tk.label) ctx.fillText(tk.label, px, y1 + 4);
+  }
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const tk of yTicks) {
+    const py = Math.round(tk.p) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x0, py); ctx.lineTo(x1, py); ctx.stroke();
+    if (tk.label) ctx.fillText(tk.label, x0 - 5, py);
+  }
+  if (yRightTicks) {
+    ctx.textAlign = "left"; ctx.fillStyle = css("--accent-2");
+    for (const tk of yRightTicks) ctx.fillText(tk.label, x1 + 5, Math.round(tk.p) + 0.5);
+  }
+
+  ctx.strokeStyle = css("--line");
+  ctx.beginPath(); ctx.moveTo(x0 + 0.5, y0); ctx.lineTo(x0 + 0.5, y1); ctx.lineTo(x1, y1); ctx.stroke();
+
+  ctx.fillStyle = css("--ink-soft");
+  ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+  if (xLabel) ctx.fillText(xLabel, (x0 + x1) / 2, y1 + 27);
+  if (yLabel) {
+    ctx.save(); ctx.translate(10, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textBaseline = "top"; ctx.fillText(yLabel, 0, 0); ctx.restore();
+  }
+  if (yRight) {
+    ctx.save(); ctx.translate(x1 + 40, (y0 + y1) / 2); ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = css("--accent-2"); ctx.textBaseline = "top";
+    ctx.fillText(yRight, 0, 0); ctx.restore();
+  }
+  ctx.restore();
+}
+
+function polyline(ctx, pts, { color, width = 2, dash = null, alpha = 1 }) {
+  if (pts.length < 2) return;
+  ctx.save();
+  ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.stroke(); ctx.restore();
+}
+
+/* --- panel 1: gating curves ------------------------------------------- */
+function drawGating(mod) {
+  const { ctx, w, h } = fitCanvas(document.getElementById("c-gate"));
+  const box = { x0: 54, y0: 10, x1: w - 12, y1: h - 34 };
+  const vMin = -130, vMax = -35;
+  const X = (v) => box.x0 + ((v - vMin) / (vMax - vMin)) * (box.x1 - box.x0);
+  const Y = (y) => box.y1 - y * (box.y1 - box.y0);
+
+  axes(ctx, box, {
+    xTicks: [-130, -110, -90, -70, -50].map((v) => ({ p: X(v), label: `${v}` })),
+    yTicks: [0, 0.5, 1].map((y) => ({ p: Y(y), label: y.toFixed(1) })),
+    xLabel: t("axV"), yLabel: t("axOpen"),
+  });
+
+  const vs = []; for (let v = vMin; v <= vMax; v += 1) vs.push(v);
+  polyline(ctx, vs.map((v) => [X(v), Y(core.hcnActivation(v, 0))]),
+    { color: css("--ink-soft"), width: 1.4, dash: [5, 4] });
+  polyline(ctx, vs.map((v) => [X(v), Y(core.cav3Window(v) * 200)]),
+    { color: css("--accent-2"), width: 1.8 });
+  polyline(ctx, vs.map((v) => [X(v), Y(core.hcnActivation(v, mod.hVHalfShift) * mod.gHScale)]),
+    { color: css("--accent"), width: 2.2 });
+
+  ctx.save();
+  ctx.font = `10px ${css("--font-num")}`; ctx.fillStyle = css("--accent");
+  const vHalf = core.HCN.vHalf + mod.hVHalfShift;
+  ctx.setLineDash([2, 3]); ctx.strokeStyle = css("--accent"); ctx.globalAlpha = .7;
+  ctx.beginPath(); ctx.moveTo(X(vHalf), Y(0)); ctx.lineTo(X(vHalf), Y(0.4)); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.textAlign = X(vHalf) > box.x1 - 70 ? "right" : "left";
+  ctx.fillText(`V\u00bd ${vHalf.toFixed(1)}`, X(vHalf) + 4, Y(0.46));
+  ctx.restore();
+}
+
+/* --- panel 2: thalamic drive ------------------------------------------ */
+function periodicComponent(feat, n, fs) {
+  const out = new Float64Array(n);
+  if (!(feat.amplitude > 0) || !Number.isFinite(feat.f0_hz)) return out;
+  const w = 2 * Math.PI * feat.f0_hz;
+  let mean = 0;
+  for (let i = 0; i < n; i += 1) {
+    const tt = i / fs;
+    out[i] = Math.cos(w * tt)
+      + feat.h2 * Math.cos(2 * w * tt + feat.phi2)
+      + feat.h3 * Math.cos(3 * w * tt + feat.phi3);
+    mean += out[i];
+  }
+  mean /= n;
+  let variance = 0;
+  for (let i = 0; i < n; i += 1) variance += (out[i] - mean) ** 2;
+  const sd = Math.sqrt(variance / n) || 1;
+  const scale = (feat.amplitude * Math.sqrt(Math.min(1, Math.max(0, feat.osc_index)))) / sd;
+  for (let i = 0; i < n; i += 1) out[i] = (out[i] - mean) * scale;
+  return out;
+}
+
+function drawDrive(cur, ctrl) {
+  const { ctx, w, h } = fitCanvas(document.getElementById("c-thal"));
+  const box = { x0: 54, y0: 10, x1: w - 12, y1: h - 34 };
+  const nShow = 600, fs = 1000;
+  const span = Math.max(0.2, ctrl.amp * 2.6, cur.amp * 2.6);
+  const X = (i) => box.x0 + (i / (nShow - 1)) * (box.x1 - box.x0);
+  const Y = (y) => (box.y0 + box.y1) / 2 - (y / span) * ((box.y1 - box.y0) / 2);
+
+  axes(ctx, box, {
+    xTicks: [0, 200, 400, 600].map((i) => ({ p: X(i), label: `${(i / fs).toFixed(1)}` })),
+    yTicks: [-span / 2, 0, span / 2].map((y) => ({ p: Y(y), label: y.toFixed(2) })),
+    xLabel: t("axTime"), yLabel: t("axDrive"),
+  });
+
+  const trace = (arr, opt, offset = null) => {
+    const pts = [];
+    const off = offset ?? Math.min(2000, Math.max(0, arr.length - nShow));
+    for (let i = 0; i < nShow && off + i < arr.length; i += 1) pts.push([X(i), Y(arr[off + i])]);
+    polyline(ctx, pts, opt);
+  };
+  trace(cur.trace, { color: css("--accent"), width: 1, alpha: .26 });
+  trace(periodicComponent(ctrl.feat, nShow, fs),
+    { color: css("--ink-soft"), width: 1.4, dash: [5, 4], alpha: .9 }, 0);
+  trace(periodicComponent(cur.feat, nShow, fs), { color: css("--accent"), width: 2 }, 0);
+
+  document.getElementById("thal-hint").textContent = Number.isFinite(cur.f0) && cur.amp > 1e-4
+    ? `f\u2080 ${cur.f0.toFixed(2)} Hz \u00b7 ${t("shown")}`
+    : `${t("silent")} \u00b7 ${t("shown")}`;
+}
+
+/* --- panel 3: power spectrum ------------------------------------------ */
+function drawSpectrum(cur, ctrl) {
+  const { ctx, w, h } = fitCanvas(document.getElementById("c-spec"));
+  const box = { x0: 50, y0: 12, x1: w - 14, y1: h - 36 };
+  const fMin = 1.5, fMax = 45;
+  const dbMin = -34, dbMax = 24;
+  const X = (f) => box.x0 + ((Math.log10(f) - Math.log10(fMin))
+    / (Math.log10(fMax) - Math.log10(fMin))) * (box.x1 - box.x0);
+  const Y = (db) => box.y1 - ((db - dbMin) / (dbMax - dbMin)) * (box.y1 - box.y0);
+  const toDb = (p) => 10 * Math.log10(Math.max(p, 1e-12));
+
+  const xTicks = [2, 3, 5, 8, 10, 13, 20, 30, 45].map((f) => ({ p: X(f), label: `${f}` }));
+  const yTicks = []; for (let db = dbMin + 4; db <= dbMax; db += 10) yTicks.push({ p: Y(db), label: `${db}` });
+  axes(ctx, box, { xTicks, yTicks, xLabel: t("axFreq"), yLabel: t("axPower") });
+
+  ctx.save();
+  ctx.fillStyle = css("--accent"); ctx.globalAlpha = .06;
+  ctx.fillRect(X(8), box.y0, X(13) - X(8), box.y1 - box.y0);
+  ctx.restore();
+
+  const curveOf = (s) => {
+    const pts = [];
+    for (let i = 0; i < s.freqs.length; i += 1) {
+      const f = s.freqs[i];
+      if (f < fMin || f > fMax) continue;
+      pts.push([X(f), Y(toDb(s.psd[i]))]);
+    }
+    return pts;
+  };
+  polyline(ctx, curveOf(ctrl), { color: css("--ink-soft"), width: 1.3, dash: [5, 4], alpha: .9 });
+  if (cur.peak.aperiodic) {
+    const pts = [];
+    for (let f = 2; f <= fMax; f += 1) pts.push([X(f), Y(toDb(cur.peak.aperiodic.evaluate(f)))]);
+    polyline(ctx, pts, { color: css("--warn"), width: 1.2, dash: [2, 3], alpha: .8 });
+  }
+  polyline(ctx, curveOf(cur), { color: css("--accent"), width: 2 });
+
+  ctx.save();
+  ctx.font = `11px ${css("--font-num")}`;
+  if (cur.peak.found) {
+    const px = X(cur.peak.frequencyHz), py = Y(toDb(cur.peak.power));
+    ctx.strokeStyle = css("--accent"); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.setLineDash([2, 3]); ctx.globalAlpha = .6;
+    ctx.moveTo(px, py + 5); ctx.lineTo(px, box.y1); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.setLineDash([]);
+    ctx.fillStyle = css("--accent"); ctx.textAlign = px > box.x1 - 80 ? "right" : "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`${cur.peak.frequencyHz.toFixed(2)} Hz`, px + (px > box.x1 - 80 ? -7 : 7), py - 5);
+  } else {
+    ctx.fillStyle = css("--warn"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(t("noPeak"), (box.x0 + box.x1) / 2, box.y0 + 18);
+  }
+  ctx.restore();
+}
+
+/* --- panel 4: dose-response ------------------------------------------- */
+function drawDoseResponse(curve, doseM, status) {
+  const { ctx, w, h } = fitCanvas(document.getElementById("c-dr"));
+  const box = { x0: 52, y0: 12, x1: w - 48, y1: h - 36 };
+  if (!curve || curve.points.length < 2) {
+    ctx.save();
+    ctx.font = `12px ${css("--font-ui")}`; ctx.fillStyle = css("--ink-soft");
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(status ?? t("pickCompound"), w / 2, h / 2);
+    ctx.restore(); return;
+  }
+
+  const lo = curve.lo, hi = curve.hi;
+  const X = (c) => box.x0 + ((Math.log10(c) - Math.log10(lo))
+    / (Math.log10(hi) - Math.log10(lo))) * (box.x1 - box.x0);
+  const fLo = 5, fHi = 13;
+  const Yf = (f) => box.y1 - ((f - fLo) / (fHi - fLo)) * (box.y1 - box.y0);
+  const Yp = (p) => box.y1 - (Math.min(p, 160) / 160) * (box.y1 - box.y0);
+
+  const decades = [];
+  for (let e = Math.ceil(Math.log10(lo)); e <= Math.log10(hi); e += 1) {
+    decades.push({ p: X(10 ** e), label: fmtConc(10 ** e).replace(" ", "") });
+  }
+  axes(ctx, box, {
+    xTicks: decades,
+    yTicks: [6, 8, 10, 12].map((f) => ({ p: Yf(f), label: `${f}` })),
+    xLabel: t("axConc"), yLabel: t("axAlpha"),
+    yRight: t("axPct"), yRightTicks: [0, 50, 100, 150].map((p) => ({ p: Yp(p), label: `${p}` })),
+  });
+
+  polyline(ctx, curve.points.map((d) => [X(d.conc), Yp(d.powerPct)]),
+    { color: css("--accent-2"), width: 1.8 });
+
+  let run = [];
+  for (const d of curve.points) {
+    if (Number.isFinite(d.freq)) run.push([X(d.conc), Yf(d.freq)]);
+    else { polyline(ctx, run, { color: css("--accent"), width: 2.2 }); run = []; }
+  }
+  polyline(ctx, run, { color: css("--accent"), width: 2.2 });
+
+  for (const d of curve.points) {
+    if (Number.isFinite(d.freq)) continue;
+    ctx.save(); ctx.fillStyle = css("--warn"); ctx.globalAlpha = .45;
+    ctx.fillRect(X(d.conc) - 1, box.y0, 2, box.y1 - box.y0); ctx.restore();
+  }
+
+  if (doseM > 0) {
+    const px = Math.max(box.x0, Math.min(box.x1, X(Math.max(doseM, lo))));
+    ctx.save();
+    ctx.strokeStyle = css("--ink"); ctx.lineWidth = 1; ctx.globalAlpha = .5;
+    ctx.beginPath(); ctx.moveTo(px, box.y0); ctx.lineTo(px, box.y1); ctx.stroke();
+    ctx.restore();
+  }
+  if (status) {
+    ctx.save();
+    ctx.font = `10px ${css("--font-num")}`; ctx.fillStyle = css("--accent-2");
+    ctx.textAlign = "right"; ctx.textBaseline = "top";
+    ctx.fillText(status, box.x1 - 2, box.y0 + 1);
+    ctx.restore();
+  }
+}
+
+/* --------------------------------------------------------- computation --- */
+function runCondition(mod) {
+  const r = core.runPipeline(state.lut, mod, PIPE);
+  return {
+    freqs: r.freqs, psd: r.psd, peak: r.peak, feat: r.features,
+    f0: r.features.f0_hz, amp: r.features.amplitude,
+    trace: core.centreDrive(r.drive),
+  };
+}
+
+const effectsFor = (key) => (key && state.drugs[key] ? state.drugs[key].effects : []);
+const modulationAt = (key, doseM) => (key
+  ? core.modulationFor(effectsFor(key), doseM)
+  : { gHScale: 1, hVHalfShift: 0, gTScale: 1, occupancies: {} });
+
+/* The curve is 20 conditions. Computed in slices of three per animation
+   frame, so the page never freezes while it builds and the partial curve is
+   drawn as it arrives. */
+function startCurve(key) {
+  if (state.curveJob) cancelAnimationFrame(state.curveJob);
+  state.curveJob = null;
+  if (!key) { state.curve = null; drawDoseResponse(null, 0, null); return; }
+
+  const n = 20, lo = 1e-9, hi = 1e-2;
+  const curve = { key, lo, hi, points: [] };
+  state.curve = curve;
+  let i = 0;
+
+  const step = () => {
+    const until = Math.min(n, i + 3);
+    for (; i < until; i += 1) {
+      const conc = lo * Math.pow(hi / lo, i / (n - 1));
+      const r = core.runPipeline(state.lut, core.modulationFor(effectsFor(key), conc), PIPE);
+      curve.points.push({
+        conc,
+        freq: r.peak.found ? r.peak.frequencyHz : NaN,
+        powerPct: (100 * r.peak.bandPower) / state.control.peak.bandPower,
+      });
+    }
+    if (state.curve !== curve) return;
+    drawDoseResponse(curve, state.dose, i < n ? t("computing") : null);
+    if (i < n) state.curveJob = requestAnimationFrame(step);
+    else state.curveJob = null;
+  };
+  drawDoseResponse(null, 0, t("computing"));
+  state.curveJob = requestAnimationFrame(step);
+}
+
+/* ------------------------------------------------------------- readout --- */
+function setTiles(cur, mod) {
+  const freq = document.getElementById("t-freq");
+  const shift = document.getElementById("t-shift");
+  const power = document.getElementById("t-power");
+  const prom = document.getElementById("t-prom");
+  const ctrlF = state.control.peak.found ? state.control.peak.frequencyHz : NaN;
+
+  if (cur.peak.found) {
+    freq.className = ""; freq.innerHTML = `${cur.peak.frequencyHz.toFixed(2)}<small>Hz</small>`;
+    const d = cur.peak.frequencyHz - ctrlF;
+    shift.className = d > 0.05 ? "up" : "";
+    shift.innerHTML = `${d >= 0 ? "+" : "\u2212"}${Math.abs(d).toFixed(2)}<small>Hz</small>`;
+    prom.className = ""; prom.innerHTML = `${cur.peak.prominenceDb.toFixed(1)}<small>dB</small>`;
+  } else {
+    freq.className = "lost"; freq.textContent = t("rhythmLost");
+    shift.className = "lost"; shift.textContent = "\u2014";
+    prom.className = "lost"; prom.textContent = t("belowFloor");
+  }
+  const pct = (100 * cur.peak.bandPower) / state.control.peak.bandPower;
+  power.className = pct < 55 ? "lost" : "";
+  power.innerHTML = `${pct.toFixed(0)}<small>${t("pctControl")}</small>`;
+
+  document.getElementById("num-gh").textContent = mod.gHScale.toFixed(3);
+  document.getElementById("num-gt").textContent = mod.gTScale.toFixed(3);
+  document.getElementById("num-dv").textContent =
+    `${mod.hVHalfShift >= 0 ? "+" : "\u2212"}${Math.abs(mod.hVHalfShift).toFixed(1)}`;
+  document.getElementById("bar-gh").style.width = `${100 * mod.gHScale}%`;
+  document.getElementById("bar-gt").style.width = `${100 * mod.gTScale}%`;
+  document.getElementById("bar-dv").style.width = `${Math.min(100, (100 * mod.hVHalfShift) / 20)}%`;
+
+  const occ = Object.values(mod.occupancies || {});
+  document.getElementById("dose-occ").textContent = occ.length
+    ? `${(100 * Math.max(...occ)).toFixed(0)}% ${t("occupancy")}` : t("noDrug");
+}
+
+function setNotes(key) {
+  const el = document.getElementById("notes");
+  const hint = document.getElementById("target-hint");
+  if (!key) {
+    el.innerHTML = `<p>${t("controlNote")}</p>`;
+    hint.textContent = "";
+    return;
+  }
+  const d = state.drugs[key];
+  const blocks = d.effects.map((e) =>
+    `<p><strong>${e.target} \u00b7 ${actionName(e.action)}</strong> \u2014 ${fmtConc(e.potency_M)},`
+    + ` n<sub>H</sub> ${e.hill}, E<sub>max</sub> ${e.e_max}${e.action.includes("shift") ? " mV" : ""}`
+    + ` <span class="grade ${e.confidence}">${t(e.confidence)}</span>`
+    + `<br><cite>${e.reference}</cite></p>`);
+  el.innerHTML = `<p>${drugNotes(key, d)}</p>` + blocks.join("");
+  hint.textContent = [...new Set(d.effects.map((e) => e.target))].join(" + ");
+}
+
+/* ----------------------------------------------------------- redrawing --- */
+function paint() {
+  const mod = modulationAt(state.key, state.dose);
+  const cur = state.key && state.dose > 0 ? runCondition(mod) : state.control;
+  document.getElementById("dose-value").textContent = fmtConc(state.dose);
+  drawGating(mod);
+  drawDrive(cur, state.control);
+  drawSpectrum(cur, state.control);
+  setTiles(cur, mod);
+  drawDoseResponse(state.curve, state.dose, state.curveJob ? t("computing") : null);
+}
+
+/* Throttle to ~22 fps while dragging, with a trailing pass so the final
+   position is always the one drawn. Without the trailing pass a quick flick
+   can leave the panels showing a value the slider has already passed. */
+let lastPaint = 0, trailing = null;
+function schedulePaint() {
+  const now = performance.now();
+  if (trailing) clearTimeout(trailing);
+  if (now - lastPaint > 45) { lastPaint = now; paint(); }
+  trailing = setTimeout(() => { lastPaint = performance.now(); paint(); }, 70);
+}
+
+/* --------------------------------------------------------------- setup --- */
+function buildDrugButtons() {
+  const host = document.getElementById("drugs");
+  host.innerHTML = "";
+  const entries = [["", null]].concat(Object.entries(state.drugs));
+  for (const [key, d] of entries) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "drug"; b.dataset.key = key;
+    b.setAttribute("aria-pressed", String((key || null) === state.key));
+    const name = key ? drugName(key, d) : t("control");
+    const grade = key ? `<span class="grade ${d.confidence}">${t(d.confidence)}</span>` : "<span></span>";
+    b.innerHTML = `<span class="drug-name">${name}</span>${grade}`;
+    b.title = key ? drugClass(key, d) : t("controlClass");
+    b.addEventListener("click", () => {
+      state.key = key || null;
+      for (const other of host.children) {
+        other.setAttribute("aria-pressed", String(other.dataset.key === key));
+      }
+      if (!state.key) { state.dose = 0; document.getElementById("dose").value = "0"; }
+      setNotes(state.key);
+      paint();
+      startCurve(state.key);
+    });
+    host.appendChild(b);
+  }
+}
+
+function applyLang(lang) {
+  LANG = lang;
+  document.documentElement.lang = lang;
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    const key = node.dataset.i18n;
+    if (I18N[lang][key] !== undefined) node.textContent = I18N[lang][key];
+  }
+  document.getElementById("lang-ru").setAttribute("aria-pressed", String(lang === "ru"));
+  document.getElementById("lang-en").setAttribute("aria-pressed", String(lang === "en"));
+  try { localStorage.setItem("mol2eeg-lang", lang); } catch { /* private mode */ }
+  if (state.lut) { buildDrugButtons(); setNotes(state.key); paint(); }
+}
+
+const { lut, drugs } = await loadData();
+state.lut = lut; state.drugs = drugs;
+state.control = runCondition({ gHScale: 1, hVHalfShift: 0, gTScale: 1 });
+state.key = "ivabradine" in drugs ? "ivabradine" : Object.keys(drugs)[0];
+state.dose = 3e-6;
+document.getElementById("dose").value = String(
+  1 + Math.round(((Math.log10(state.dose) - Math.log10(DOSE_MIN))
+    / (Math.log10(DOSE_MAX) - Math.log10(DOSE_MIN))) * (DOSE_STEPS - 1)),
+);
+
+let saved = null;
+try { saved = localStorage.getItem("mol2eeg-lang"); } catch { /* private mode */ }
+applyLang(saved === "en" || saved === "ru" ? saved
+  : (navigator.language || "en").toLowerCase().startsWith("ru") ? "ru" : "en");
+
+document.getElementById("lang-ru").addEventListener("click", () => applyLang("ru"));
+document.getElementById("lang-en").addEventListener("click", () => applyLang("en"));
+document.getElementById("dose").addEventListener("input", (e) => {
+  state.dose = sliderToM(Number(e.target.value));
+  schedulePaint();
+});
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(paint, 120);
+});
+const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+scheme.addEventListener?.("change", () => paint());
+new MutationObserver(() => paint()).observe(document.documentElement, {
+  attributes: true, attributeFilter: ["data-theme"],
+});
+
+paint();
+startCurve(state.key);
+</script>
+</body>
+</html>

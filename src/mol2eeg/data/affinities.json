@@ -1,0 +1,50 @@
+{
+  "format": "mol2eeg-affinities/1",
+  "_comment": [
+    "Cache of DOCKING results. This file ships EMPTY of computed scores on",
+    "purpose: no docking was run when the package was released, and shipping",
+    "invented numbers would be worse than shipping none. Populate it by running",
+    "the offline pipeline (docs/pipeline.md), or with:",
+    "",
+    "    mol2eeg dock --drug ivabradine --target HCN4 --out runs/",
+    "",
+    "Fields per entry:",
+    "  drug, target        - registry keys",
+    "  source_pdb          - structure docked against",
+    "  site                - binding site key from targets.json",
+    "  vina_score          - best Vina score, kcal/mol (NOT a free energy)",
+    "  vina_version        - binary version, for reproducibility",
+    "  exhaustiveness,seed - search settings",
+    "  redocking_rmsd_A    - pose RMSD vs crystal ligand, when applicable",
+    "  measured_kd_M       - experimental affinity, molar, when known; this is",
+    "                        what lets the entry serve as a calibration point",
+    "  measured_reference  - citation for that affinity",
+    "",
+    "`calibrations` holds fitted affine maps from Vina score to binding free",
+    "energy, produced by mol2eeg.docking.calibrate.fit_calibration. Until a",
+    "target has one, mol2eeg.pharmacology.binding.vina_score_to_dg warns and",
+    "the simulation falls back to the MEASURED potencies in drugs.json."
+  ],
+  "docking": [],
+  "calibrations": {},
+  "redocking_controls": [
+    {
+      "target": "HCN4",
+      "pdb": "8OFI",
+      "ligand_component": "ivabradine",
+      "note": "Open-pore HCN4 with ivabradine resolved at 3.6 A. Look up the exact three-letter chemical component identifier on the RCSB entry page before extracting coordinates; box_from_ligand() needs that identifier, not the drug name."
+    },
+    {
+      "target": "HCN1",
+      "pdb": "5U6P",
+      "ligand_component": "CMP",
+      "note": "cAMP bound to the cyclic-nucleotide-binding domain. The cleanest redocking control in the set: a small, rigid ligand in a well-defined pocket."
+    },
+    {
+      "target": "Cav3.1",
+      "pdb": "6KZP",
+      "ligand_component": "DZR",
+      "note": "Z944 in the central pore cavity, narrow end above the intracellular gate, wide end in the domain II-III fenestration."
+    }
+  ]
+}

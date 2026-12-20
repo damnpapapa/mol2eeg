@@ -1,0 +1,1 @@
+{"type":"module","private":true,"name":"mol2eeg-web","description":"Browser bundle for the mol2eeg demo. Present so Node treats mol2eeg-core.js as an ES module for the parity tests; the artifact host ignores it."}

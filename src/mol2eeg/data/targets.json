@@ -1,0 +1,190 @@
+{
+  "_comment": [
+    "Structural target registry. PDB identifiers were checked against RCSB entry",
+    "pages; `verified` records that check, not that the structure is appropriate",
+    "for docking. `docking_box` values are PLACEHOLDERS in the structure's own",
+    "coordinate frame and MUST be re-derived for the specific PDB file you",
+    "download (chains and origins differ between depositions and between",
+    "re-refinements). mol2eeg.docking.vina.box_from_ligand() does this for you",
+    "when a reference ligand is present.",
+    "",
+    "`fallback` names the route to take when no experimental structure is usable:",
+    "ColabFold / AlphaFold prediction from the UniProt sequence."
+  ],
+  "targets": {
+    "HCN1": {
+      "display_name": "HCN1",
+      "gene": "HCN1",
+      "uniprot": "O60741",
+      "organism": "Homo sapiens",
+      "channel_family": "HCN",
+      "structures": [
+        {
+          "pdb": "5U6O",
+          "state": "apo, voltage sensors up, pore closed",
+          "ligand": null,
+          "resolution_a": 3.5,
+          "method": "cryo-EM",
+          "reference": "Lee & MacKinnon (2017) Cell 168:111-120",
+          "doi": "10.1016/j.cell.2016.12.023",
+          "verified": true
+        },
+        {
+          "pdb": "5U6P",
+          "state": "cAMP-bound, voltage sensors up, pore closed",
+          "ligand": "cAMP",
+          "resolution_a": 3.51,
+          "method": "cryo-EM",
+          "reference": "Lee & MacKinnon (2017) Cell 168:111-120",
+          "doi": "10.1016/j.cell.2016.12.023",
+          "verified": true,
+          "redocking_reference": true
+        },
+        {
+          "pdb": "6UQF",
+          "state": "voltage sensors down (F186C/S264C cross-bridge), pore closed",
+          "ligand": "cAMP",
+          "resolution_a": 3.04,
+          "method": "cryo-EM",
+          "reference": "Lee & MacKinnon (2019) Cell 179:1582-1589",
+          "doi": "10.1016/j.cell.2019.11.006",
+          "verified": true
+        }
+      ],
+      "sites": {
+        "pore": {
+          "description": "Intracellular pore vestibule below the S6 bundle crossing; the open-channel blocker site.",
+          "note": "5U6O/5U6P have a CLOSED pore. Docking a pore blocker into a closed-pore structure will not reproduce the experimental pose - use the open-pore HCN4 structure 8OFI as the template instead, or an induced-fit protocol."
+        },
+        "cnbd": {
+          "description": "C-terminal cyclic-nucleotide-binding domain; the cAMP site resolved in 5U6P.",
+          "note": "Well suited to redocking validation: the cAMP pose is experimentally defined."
+        }
+      },
+      "fallback": {
+        "method": "colabfold",
+        "sequence_source": "uniprot:O60741",
+        "note": "A predicted monomer will not reproduce the tetrameric pore; use only for CNBD-site work."
+      }
+    },
+    "HCN2": {
+      "display_name": "HCN2",
+      "gene": "HCN2",
+      "uniprot": "Q9UL51",
+      "organism": "Homo sapiens",
+      "channel_family": "HCN",
+      "structures": [],
+      "sites": {
+        "cnbd": {
+          "description": "Cyclic-nucleotide-binding domain. Isolated CNBD-C-linker crystal structures of HCN2 exist (Zagotta et al. 2003, Nature 425:200-205) and are the appropriate template for cyclic-nucleotide docking.",
+          "note": "No verified full-length human HCN2 PDB entry is recorded here. Resolve one with mol2eeg.structures.fetch.search_pdb(), or homology-model from HCN1 (5U6P), with which it shares high transmembrane identity."
+        }
+      },
+      "fallback": {
+        "method": "homology_or_colabfold",
+        "template": "5U6P",
+        "sequence_source": "uniprot:Q9UL51",
+        "note": "Default route for HCN2 in this package: ColabFold, or homology model on 5U6P."
+      }
+    },
+    "HCN4": {
+      "display_name": "HCN4",
+      "gene": "HCN4",
+      "uniprot": "Q9Y3Q4",
+      "organism": "Oryctolagus cuniculus (structure); Homo sapiens (sequence)",
+      "channel_family": "HCN",
+      "structures": [
+        {
+          "pdb": "8OFI",
+          "state": "open pore, ivabradine bound",
+          "ligand": "ivabradine",
+          "resolution_a": 3.6,
+          "method": "cryo-EM",
+          "reference": "Saponaro et al. (2024) PNAS 121:e2402259121",
+          "doi": "10.1073/pnas.2402259121",
+          "verified": true,
+          "redocking_reference": true,
+          "note": "Rabbit HCN4. The only HCN structure in this registry with an open pore AND a bound blocker, so it is the reference for pore-blocker docking and the primary redocking control for ivabradine."
+        }
+      ],
+      "sites": {
+        "pore": {
+          "description": "Open intracellular pore vestibule with ivabradine resolved; Cys479 in the selectivity filter accelerates block kinetics.",
+          "note": "Preferred template for all open-pore HCN blocker docking in this package."
+        }
+      },
+      "fallback": {
+        "method": "colabfold",
+        "sequence_source": "uniprot:Q9Y3Q4"
+      }
+    },
+    "thalamic_Ih": {
+      "display_name": "Thalamic Ih (heteromeric HCN2/HCN4)",
+      "gene": "HCN2+HCN4",
+      "uniprot": null,
+      "organism": "composite",
+      "channel_family": "HCN",
+      "structures": [],
+      "sites": {},
+      "is_composite": true,
+      "note": "Not a dockable entity. This is the functional current of thalamocortical relay cells, used by the biophysical layer. Affinities assigned to it are interpolations across isoforms and are flagged `medium`/`low` confidence in drugs.json. Dock against HCN4 (8OFI) or HCN1 (5U6P) and map the result here explicitly.",
+      "fallback": null
+    },
+    "Cav3.1": {
+      "display_name": "Cav3.1 (alpha-1G)",
+      "gene": "CACNA1G",
+      "uniprot": "O43497",
+      "organism": "Homo sapiens",
+      "channel_family": "Cav3",
+      "structures": [
+        {
+          "pdb": "6KZO",
+          "state": "apo",
+          "ligand": null,
+          "resolution_a": 3.3,
+          "method": "cryo-EM",
+          "reference": "Zhao et al. (2019) Nature 576:492-497",
+          "doi": "10.1038/s41586-019-1801-3",
+          "verified": true
+        },
+        {
+          "pdb": "6KZP",
+          "state": "Z944-bound",
+          "ligand": "Z944 (chemical component DZR)",
+          "resolution_a": 3.1,
+          "method": "cryo-EM",
+          "reference": "Zhao et al. (2019) Nature 576:492-497",
+          "doi": "10.1038/s41586-019-1801-3",
+          "verified": true,
+          "redocking_reference": true,
+          "note": "Z944 lies in the central pore cavity, its wide end in the II-III fenestration and its narrow end above the intracellular gate. Primary redocking control for Cav3.1."
+        }
+      ],
+      "sites": {
+        "central_cavity": {
+          "description": "Central pore cavity with the II-III domain fenestration; the Z944 site and the presumed site of other T-type blockers.",
+          "note": "Derive the docking box from the DZR ligand of 6KZP with box_from_ligand()."
+        }
+      },
+      "fallback": {
+        "method": "colabfold",
+        "sequence_source": "uniprot:O43497",
+        "note": "A 2261-residue four-domain pseudotetramer. ColabFold prediction is expensive and the pore geometry is unlikely to be reliable; prefer 6KZO/6KZP."
+      }
+    },
+    "Cav3.2": {
+      "display_name": "Cav3.2 (alpha-1H)",
+      "gene": "CACNA1H",
+      "uniprot": "O95180",
+      "organism": "Homo sapiens",
+      "channel_family": "Cav3",
+      "structures": [],
+      "sites": {},
+      "fallback": {
+        "method": "homology_or_colabfold",
+        "template": "6KZP",
+        "sequence_source": "uniprot:O95180"
+      }
+    }
+  }
+}

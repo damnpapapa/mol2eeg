@@ -1,0 +1,142 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mol2eeg"
+version = "0.1.0"
+description = "From ion-channel pharmacology to simulated EEG spectra: HCN and Cav3 modulation to the thalamocortical alpha rhythm"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Amir Bekim", email = "abekim@edu.hse.ru" }]
+keywords = [
+    "computational neuroscience",
+    "electroencephalography",
+    "ion channels",
+    "HCN",
+    "T-type calcium channel",
+    "thalamocortical",
+    "alpha rhythm",
+    "molecular docking",
+    "neural mass model",
+    "pharmacology",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Typing :: Typed",
+]
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.7"]
+chem = ["rdkit>=2023.3", "meeko>=0.5"]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "ruff>=0.5",
+    "mypy>=1.8",
+    "matplotlib>=3.7",
+]
+docs = ["mkdocs>=1.5", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.24"]
+
+[project.scripts]
+mol2eeg = "mol2eeg.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/damnpapapa/mol2eeg"
+Documentation = "https://github.com/damnpapapa/mol2eeg/tree/main/docs"
+Repository = "https://github.com/damnpapapa/mol2eeg"
+Issues = "https://github.com/damnpapapa/mol2eeg/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mol2eeg"]
+
+# Data files (registries, the lookup table, .mdp templates, the web bundle)
+# live inside the package directory and are picked up with it. They must be in
+# the wheel: load_lut(), the drug registry and write_mdp_files() all read them
+# as importable resources.
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/mol2eeg",
+    "tests",
+    "docs",
+    "paper",
+    "examples",
+    "scripts",
+    "web",
+    "README.md",
+    "README.ru.md",
+    "RUNNING.md",
+    "LICENSE",
+    "CITATION.cff",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+addopts = "-q --strict-markers --doctest-modules --ignore=src/mol2eeg/cli.py"
+markers = [
+    "slow: tests that integrate the full conductance-based model (deselect with '-m \"not slow\"')",
+    "external: tests that need AutoDock Vina, GROMACS or network access",
+]
+filterwarnings = [
+    "error::DeprecationWarning",
+    "ignore:Using an identity calibration:UserWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "D"]
+ignore = [
+    "D105",  # magic methods do not need docstrings
+    "D107",  # __init__ is documented in the class docstring
+    "D203",  # incompatible with D211
+    "D213",  # incompatible with D212
+    "E741",  # single-letter names are standard in the equations modelled here
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D100", "D101", "D102", "D103", "D104"]
+"scripts/*" = ["D103", "E402"]
+"examples/*" = ["D100", "D103", "E402"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.mypy]
+python_version = "3.10"
+packages = ["mol2eeg"]
+mypy_path = "src"
+warn_redundant_casts = true
+warn_unused_ignores = false
+disallow_untyped_defs = false
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["src/mol2eeg"]
+omit = ["*/md/*", "*/docking/vina.py", "*/structures/fetch.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+]

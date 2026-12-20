@@ -1,0 +1,37 @@
+; mol2eeg - unrestrained production run
+; Purpose: find out whether the docked pose survives. NOT a free-energy
+; calculation - see mol2eeg/md/gromacs.py for why.
+integrator      = md
+dt              = @DT_PS@
+nsteps          = @NSTEPS@
+nstxout-compressed = 5000         ; 10 ps at 2 fs
+nstlog          = 5000
+nstenergy       = 5000
+
+continuation    = yes
+constraint-algorithm = lincs
+constraints     = h-bonds
+
+cutoff-scheme   = Verlet
+nstlist         = 20
+coulombtype     = PME
+rcoulomb        = 1.2
+vdwtype         = cutoff
+vdw-modifier    = force-switch
+rvdw-switch     = 1.0
+rvdw            = 1.2
+
+tcoupl          = V-rescale
+tc-grps         = SOLU MEMB SOLV
+tau-t           = 1.0 1.0 1.0
+ref-t           = @TEMP_K@ @TEMP_K@ @TEMP_K@
+
+pcoupl          = C-rescale
+pcoupltype      = semiisotropic
+tau-p           = 5.0
+compressibility = 4.5e-5 4.5e-5
+ref-p           = @PRESSURE_BAR@ @PRESSURE_BAR@
+
+nstcomm         = 100
+comm-mode       = Linear
+comm-grps       = SOLU_MEMB SOLV

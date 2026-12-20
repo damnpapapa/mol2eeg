@@ -1,0 +1,36 @@
+; mol2eeg - NPT equilibration, semi-isotropic for a bilayer
+; Semi-isotropic coupling is essential: isotropic coupling squeezes a membrane
+; in the plane and destroys the lipid packing.
+integrator      = md
+dt              = @DT_PS@
+nsteps          = 500000          ; 1 ns at 2 fs
+nstxout-compressed = 5000
+nstlog          = 5000
+nstenergy       = 5000
+
+continuation    = yes
+constraint-algorithm = lincs
+constraints     = h-bonds
+
+cutoff-scheme   = Verlet
+nstlist         = 20
+coulombtype     = PME
+rcoulomb        = 1.2
+vdwtype         = cutoff
+vdw-modifier    = force-switch
+rvdw-switch     = 1.0
+rvdw            = 1.2
+
+tcoupl          = V-rescale
+tc-grps         = SOLU MEMB SOLV
+tau-t           = 1.0 1.0 1.0
+ref-t           = @TEMP_K@ @TEMP_K@ @TEMP_K@
+
+pcoupl          = C-rescale
+pcoupltype      = semiisotropic
+tau-p           = 5.0
+compressibility = 4.5e-5 4.5e-5
+ref-p           = @PRESSURE_BAR@ @PRESSURE_BAR@
+
+define          = -DPOSRES -DPOSRES_FC_BB=400.0 -DPOSRES_FC_SC=40.0 -DPOSRES_FC_LIPID=0.0
+refcoord-scaling = com

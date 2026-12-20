@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+title: "mol2eeg: an explicit pipeline from ion-channel pharmacology to simulated EEG spectra"
+message: "If you use this software, please cite it, and also the primary source for whichever potency or structure your result actually depends on."
+type: software
+authors:
+  # Add your ORCID once you have the full identifier:
+  #   orcid: "https://orcid.org/0009-0007-XXXX-XXXX"
+  - family-names: "Bekim"
+    given-names: "Amir"
+    email: "abekim@edu.hse.ru"
+    affiliation: "Institute for Cognitive Neuroscience, HSE University, Moscow, Russia"
+repository-code: "https://github.com/damnpapapa/mol2eeg"
+url: "https://github.com/damnpapapa/mol2eeg"
+abstract: >-
+  mol2eeg implements the chain from a drug binding an ion channel, through a
+  change in that channel's gating parameters, through a conductance-based
+  thalamocortical circuit, to an EEG power spectrum with a measurable alpha
+  peak. It targets HCN channels (I_h) and Cav3 channels (I_T), the two currents
+  that pace the thalamocortical alpha rhythm. Every affinity carries a citation
+  and a confidence grade, and the weakest grade that contributed is reported
+  with each result.
+keywords:
+  - computational neuroscience
+  - electroencephalography
+  - ion channels
+  - HCN
+  - T-type calcium channel
+  - thalamocortical
+  - alpha rhythm
+  - molecular docking
+  - neural mass model
+license: MIT
+version: 0.1.0
+date-released: "2026-12-19"

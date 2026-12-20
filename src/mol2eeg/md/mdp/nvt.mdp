@@ -1,0 +1,38 @@
+; mol2eeg - NVT equilibration with position restraints
+; Heats the system while protein and ligand heavy atoms stay restrained, so the
+; lipid and water relax around the complex rather than the complex relaxing into
+; a half-formed membrane.
+integrator      = md
+dt              = @DT_PS@
+nsteps          = 125000          ; 250 ps at 2 fs
+nstxout-compressed = 5000
+nstlog          = 5000
+nstenergy       = 5000
+
+continuation    = no
+constraint-algorithm = lincs
+constraints     = h-bonds
+lincs-iter      = 1
+lincs-order     = 4
+
+cutoff-scheme   = Verlet
+nstlist         = 20
+coulombtype     = PME
+rcoulomb        = 1.2
+vdwtype         = cutoff
+vdw-modifier    = force-switch
+rvdw-switch     = 1.0
+rvdw            = 1.2
+
+tcoupl          = V-rescale
+tc-grps         = SOLU MEMB SOLV
+tau-t           = 0.1 0.1 0.1
+ref-t           = @TEMP_K@ @TEMP_K@ @TEMP_K@
+pcoupl          = no
+
+gen-vel         = yes
+gen-temp        = @TEMP_K@
+gen-seed        = -1
+
+define          = -DPOSRES -DPOSRES_FC_BB=4000.0 -DPOSRES_FC_SC=2000.0 -DPOSRES_FC_LIPID=1000.0
+refcoord-scaling = com
